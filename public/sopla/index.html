@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Sopla: burbujas de jamaica</title>
+<meta name="claude:search" content="Juego de burbujas en español para navegador. Mantienes presionado para inflar burbujas dentro de un vitrolero de agua de jamaica y sueltas antes de que un cactus las truene. Arcade de llenar el espacio, con niveles, vidas, puntos y récord. Colores mango, rosa y jamaica.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE arcade, alegre
+   IDEA un vitrolero de agua de jamaica en un puesto
+   PICTURE el vitrolero es el tablero, lleno de burbujas y cactus
+   COLOUR mango, rosa de mantel, jamaica; verde solo en los cactus
+   TYPE Lilita One (rótulo) + Nunito
+   LAYOUT tablero al centro, datos a los lados; en celular, apilado en una pantalla */
+:root{color-scheme:light;--mango:#ffb92e;--ink:#4a0820;--rosa:#ee3f7c;--crema:#fff6df}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color:var(--ink);font:600 16px/1.4 Nunito,system-ui,sans-serif;overflow:hidden;background:linear-gradient(var(--mango) 0 76%,#b91f56 76% 77%,transparent 77%),repeating-linear-gradient(90deg,var(--rosa) 0 44px,#ff6f9f 44px 88px)}
+h1,h2,b,button{font-family:"Lilita One",Nunito,sans-serif;font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.app{height:100%;max-width:1120px;margin:auto;padding:14px 16px;display:grid;gap:10px 28px;grid-template:"a s b" minmax(0,1fr)/minmax(0,1fr) minmax(0,560px) minmax(0,1fr)}
+.left{grid-area:a;padding-top:24px}.right{grid-area:b;padding-top:34px}
+h1{font-size:52px;line-height:1;margin:0 0 18px}
+.pts b{display:block;font-size:44px;line-height:1.05}.pts span{display:block}
+.stats{display:grid;gap:12px;margin:0 0 20px}
+.stats div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid var(--ink);padding-bottom:4px}
+.stats b{font-size:26px;line-height:1.1}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{min-height:44px;padding:8px 16px;border:0;border-radius:12px;background:var(--ink);color:var(--crema);font-size:17px;cursor:pointer}
+button:hover{background:#6d1233}button:active{transform:translateY(2px)}
+button:focus-visible,canvas:focus-visible{outline:4px solid #fff;outline-offset:2px}
+.stage{grid-area:s;display:grid;place-items:center;overflow:hidden}
+.jar{position:relative;margin-top:22px;border:8px solid #fff8;border-radius:34px 34px 46px 46px;background:#8d0f39;box-shadow:0 12px 0 -2px #6d123366}
+.jar::before{content:"";position:absolute;z-index:2;left:5%;right:5%;top:-28px;height:22px;border-radius:10px;background:linear-gradient(#fff,#ffe1b0);border:3px solid var(--ink)}
+canvas{display:block;border-radius:26px 26px 38px 38px;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.msg{position:absolute;left:6%;right:6%;bottom:5%;padding:16px 18px;border-radius:20px;background:var(--crema);text-align:center}
+.msg[hidden]{display:none}.msg h2{font-size:30px;line-height:1.05;margin:0 0 6px}.msg p{margin:0 0 12px}
+.msg button{background:var(--rosa);color:#300312;font-size:21px;padding:10px 28px}.msg button:hover{background:#ff6f9f}
+@media(max-width:899px){
+.app{padding:10px 16px;grid-template:"a" auto "b" auto "s" minmax(0,1fr)/minmax(0,1fr)}
+.left{padding:0;display:flex;justify-content:space-between;align-items:center}h1{font-size:36px;margin:0}
+.pts{text-align:right}.pts b{font-size:30px}.pts span{font-size:14px}.pts .lab{display:none}
+.right{padding:0;display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center}
+.stats{margin:0;display:flex;gap:14px}.stats div{display:block;border:0;padding:0;font-size:13px}.stats b{display:block;font-size:22px}
+button{padding:8px 12px;font-size:15px}}
+</style>
+<main class="app">
+<section class="left"><h1>Sopla</h1><div class="pts"><span class="lab">Puntos</span><b id="score">0</b><span>Récord <span id="best" style="display:inline">0</span></span></div></section>
+<section class="stage" id="stage"><div class="jar" id="jar"><canvas id="c" tabindex="0" aria-label="Tablero. Flechas para mover, espacio para inflar."></canvas>
+<div class="msg" id="msg"><h2 id="mt">Llena el vitrolero</h2><p id="mp">Mantén presionado para inflar y suelta antes de que un cactus toque la burbuja. Ya suelta, no se truena.</p><button id="go">Jugar</button></div></div></section>
+<section class="right"><div class="stats"><div>Nivel <b id="lv">1</b></div><div>Vidas <b id="li">3</b></div><div>Burbujas <b id="bu">15</b></div></div>
+<div class="btns"><button id="pause">Pausa</button><button id="snd" aria-pressed="true">Sonido: sí</button></div></section>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d'),W=600,H=720,MAX=105,TAU=Math.PI*2;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// --- Ajustes fáciles de cambiar ---
+const GROW=50, LIFT=300, goalOf=l=>Math.min(62,47+l*3), cactiOf=l=>Math.min(8,1+l), speedOf=l=>120+l*16, SHOTS=15;
+let S={state:'ready',level:1,score:0,lives:3,shots:SHOTS},best=0,sound=true,bubs=[],cacti=[],bits=[],texts=[],cur=null,scale=1,t=0,ptr={x:300,y:360},keys={},kb=false,after=null;
+try{best=+localStorage.getItem('sopla-best')||0}catch(e){}
+const R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fill=()=>bubs.reduce((s,b)=>s+Math.PI*b.r*b.r,0)/(W*H)*100;
+const hud=()=>{$('score').textContent=S.score;$('best').textContent=best;$('lv').textContent=S.level;$('li').textContent=S.lives;$('bu').textContent=S.shots};
+let ac;
+const beep=(a,b,d,type='sine',v=.12)=>{if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type;o.frequency.setValueAtTime(a,n);o.frequency.exponentialRampToValueAtTime(b,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g).connect(ac.destination);o.start();o.stop(n+d)};
+const wake=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
+const addCacti=()=>{cacti=[];for(let i=0;i<cactiOf(S.level);i++){const a=R(.4,1.2)+Math.floor(R(0,4))*Math.PI/2,v=speedOf(S.level);cacti.push({x:R(60,540),y:R(60,660),r:19,vx:Math.cos(a)*v,vy:Math.sin(a)*v,a:0})}};
+const say=(h,p,b,fn)=>{$('mt').textContent=h;$('mp').textContent=p;$('go').textContent=b;after=fn;$('msg').hidden=false};
+const level=()=>{bubs=[];cur=null;texts=[];S.shots=SHOTS;S.state='play';addCacti();$('msg').hidden=true;hud();c.focus({preventScroll:true})};
+const fresh=()=>{Object.assign(S,{level:1,score:0,lives:3});level()};
+const over=why=>{S.state='over';cur=null;const rec=S.score>0&&S.score>=best;say(rec?'¡Nuevo récord!':'Se acabó',`${why} Llegaste al nivel ${S.level} con ${S.score} puntos.`,'Otra vez',fresh)};
+const pause=()=>{if(S.state==='play'){release();if(S.state!=='play')return;S.state='pause';say('En pausa','Los cactus te esperan.','Seguir',pause)}else if(S.state==='pause'){S.state='play';$('msg').hidden=true;c.focus({preventScroll:true})}};
+const add=n=>{S.score+=n;if(S.score>best){best=S.score;try{localStorage.setItem('sopla-best',best)}catch(e){}}};
+const float=(s,X,Y)=>texts.push({s,x:clamp(X,90,510),y:clamp(Y,50,690),l:1.2});
+const press=()=>{if(S.state!=='play'||cur||S.shots<1)return;
+  if(bubs.some(b=>Math.hypot(b.x-ptr.x,b.y-ptr.y)<b.r+4)){beep(140,110,.08,'triangle');return float('Ahí no cabe',ptr.x,ptr.y)}
+  cur={x:clamp(ptr.x,10,590),y:clamp(ptr.y,10,710),r:8,vx:0,vy:0,w:0};S.shots--;hud()};
+const release=()=>{if(!cur)return;const b=cur;cur=null;b.w=1;bubs.push(b);
+  const pct=Math.PI*b.r*b.r/(W*H)*100;let n=Math.max(1,Math.round(pct**1.4*5));
+  const near=b.r>30&&cacti.some(k=>Math.hypot(k.x-b.x,k.y-b.y)-k.r-b.r<14);if(near)n*=2;
+  add(n);float(near?`¡Por un pelo! +${n}`:`+${n}`,b.x,b.y);beep(260+(MAX-b.r)*5,520+(MAX-b.r)*6,.16);hud();
+  if(fill()>=goalOf(S.level)){const bonus=S.shots*10;add(bonus);hud();S.state='clear';[0,120,240].forEach((d,i)=>setTimeout(()=>beep(440+i*140,520+i*160,.2),d));
+    say(`Nivel ${S.level} lleno`,`Te sobraron ${S.shots} burbujas: +${bonus} puntos. Sigue uno con ${cactiOf(S.level+1)} cactus.`,'Siguiente nivel',()=>{S.level++;level()})}
+  else if(S.shots<1)over('Te quedaste sin burbujas.')};
+const pop=()=>{const b=cur;cur=null;for(let i=0;i<(calm?6:22);i++){const a=R(0,TAU),v=R(60,260);bits.push({x:b.x+Math.cos(a)*b.r,y:b.y+Math.sin(a)*b.r,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:R(2,7),l:.7})}
+  beep(700,70,.2,'square',.07);S.lives--;hud();float('¡Pop!',b.x,b.y);if(S.lives<1)over('Los cactus te ganaron.');else if(S.shots<1)over('Te quedaste sin burbujas.')};
+const wall=b=>{if(b.x<b.r){b.x=b.r;b.vx*=-.3}if(b.x>W-b.r){b.x=W-b.r;b.vx*=-.3}if(b.y<b.r){b.y=b.r;b.vy*=-.2}if(b.y>H-b.r){b.y=H-b.r;b.vy*=-.3}};
+const step=d=>{
+  if(kb){const v=340*d;ptr.x=clamp(ptr.x+((keys.ArrowRight||0)-(keys.ArrowLeft||0))*v,0,W);ptr.y=clamp(ptr.y+((keys.ArrowDown||0)-(keys.ArrowUp||0))*v,0,H)}
+  if(cur){const dx=ptr.x-cur.x,dy=ptr.y-cur.y,l=Math.hypot(dx,dy),m=Math.min(l,190*d);if(l>1){cur.x+=dx/l*m;cur.y+=dy/l*m}cur.r+=GROW*d;wall(cur)}
+  for(const b of bubs){b.vy-=LIFT*d;b.vx*=1-1.6*d;b.vy*=1-1.6*d;b.x+=b.vx*d;b.y+=b.vy*d;b.w=Math.max(0,b.w-d*1.6);wall(b)}
+  const all=cur?[...bubs,cur]:bubs;let tight=0;
+  for(let n=0;n<8;n++){tight=0;for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const a=all[i],b=all[j];let dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||.01,o=a.r+b.r-l;if(o<=0)continue;
+    dx/=l;dy/=l;if(b===cur)tight=Math.max(tight,o);
+    const ma=a.r*a.r,mb=b===cur?1e9:b.r*b.r,s=ma+mb;a.x-=dx*o*mb/s;a.y-=dy*o*mb/s;b.x+=dx*o*ma/s;b.y+=dy*o*ma/s;
+    const rv=(b.vx-a.vx)*dx+(b.vy-a.vy)*dy;if(rv<0){a.vx+=dx*rv*mb/s;a.vy+=dy*rv*mb/s;b.vx-=dx*rv*ma/s;b.vy-=dy*rv*ma/s}}
+    all.forEach(wall)}
+  if(cur&&tight>5)cur.r=Math.max(8,cur.r-GROW*d*1.5);
+  const sp=speedOf(S.level);
+  for(const k of cacti){k.x+=k.vx*d;k.y+=k.vy*d;k.a+=k.vx*d*.02;
+    for(const b of bubs){const dx=k.x-b.x,dy=k.y-b.y,l=Math.hypot(dx,dy)||.01,o=k.r+b.r-l;if(o>0){const nx=dx/l,ny=dy/l,v=k.vx*nx+k.vy*ny;k.x+=nx*o;k.y+=ny*o;if(v<0){k.vx-=2*v*nx;k.vy-=2*v*ny;b.vx+=nx*v*.15;b.vy+=ny*v*.15;b.w=Math.max(b.w,.5)}}}
+    if(k.x<k.r){k.x=k.r;k.vx=Math.abs(k.vx)}if(k.x>W-k.r){k.x=W-k.r;k.vx=-Math.abs(k.vx)}if(k.y<k.r){k.y=k.r;k.vy=Math.abs(k.vy)}if(k.y>H-k.r){k.y=H-k.r;k.vy=-Math.abs(k.vy)}
+    const v=Math.hypot(k.vx,k.vy)||1;k.vx*=sp/v;k.vy*=sp/v;
+    if(cur&&Math.hypot(k.x-cur.x,k.y-cur.y)<k.r+cur.r-2){pop();if(S.state!=='play')return}}
+  if(cur&&cur.r>=MAX){cur.r=MAX;release()}};
+const disc=(X,Y,r,f)=>{x.fillStyle=f;x.beginPath();x.arc(X,Y,r,0,TAU);x.fill()};
+const drawB=(b,live)=>{x.save();x.translate(b.x,b.y);const q=calm?0:Math.sin(t*18)*.05*b.w;x.scale(1+q,1-q);const r=b.r,g=x.createRadialGradient(-r*.3,-r*.35,r*.1,0,0,r);
+  g.addColorStop(0,live?'#fff3c4dd':'#ffd9e6aa');g.addColorStop(.7,live?'#ffc94a99':'#ff7fa866');g.addColorStop(1,live?'#ffe08add':'#ffc1d6dd');disc(0,0,r,g);
+  x.strokeStyle=live?'#fff6df':'#ffe3ecdd';x.lineWidth=3;x.beginPath();x.arc(0,0,Math.max(1,r-1.5),0,TAU);x.stroke();
+  x.strokeStyle='#fff';x.lineCap='round';x.lineWidth=Math.max(2,r*.09);x.beginPath();x.arc(0,0,r*.74,3.5,4.4);x.stroke();disc(r*.42,r*.5,r*.07,'#fffc');x.restore()};
+const drawK=k=>{x.save();x.translate(k.x,k.y);x.save();x.rotate(k.a);x.strokeStyle='#fff6df';x.lineWidth=2.5;x.lineCap='round';x.beginPath();for(let i=0;i<14;i++){const a=i*TAU/14;x.moveTo(Math.cos(a)*15,Math.sin(a)*15);x.lineTo(Math.cos(a)*24,Math.sin(a)*24)}x.stroke();x.restore();
+  disc(0,0,18,'#14693c');disc(-2,-2,15.5,'#2fa55a');x.strokeStyle='#14693c';x.lineWidth=2;for(const w of[5,11]){x.beginPath();x.ellipse(-1,-1,w,15,0,0,TAU);x.stroke()}
+  for(let i=0;i<5;i++)disc(Math.cos(i*TAU/5)*5,-17+Math.sin(i*TAU/5)*4,4,'#ff5c93');disc(0,-17,3,'#ffd34d');
+  for(const s of[-6,6]){disc(s,1,4.5,'#fff');disc(s+Math.sign(k.vx)*1.5,1.5,2.2,'#2a0513')}x.strokeStyle='#2a0513';x.lineWidth=2;x.beginPath();x.moveTo(-11,-6);x.lineTo(-3,-3);x.moveTo(11,-6);x.lineTo(3,-3);x.moveTo(-4,10);x.lineTo(4,10);x.stroke();x.restore()};
+const draw=()=>{x.setTransform(scale,0,0,scale,0,0);const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#c81e50');g.addColorStop(1,'#6b0a2c');x.fillStyle=g;x.fillRect(0,0,W,H);
+  for(let i=0;i<26;i++)disc((i*137)%W,H-((i*89+(calm?0:t*(14+i%5*6)))%H),2+i%3,'#ffffff22');
+  const f=fill(),goal=goalOf(S.level);
+  bubs.forEach(b=>drawB(b));
+  if(S.state!=='ready'){x.textAlign='center';x.fillStyle='#fff6df';x.strokeStyle='#4a0820';x.lineJoin='round';x.lineWidth=8;x.font='64px "Lilita One",sans-serif';const s=Math.floor(f)+'%';x.globalAlpha=.8;x.strokeText(s,300,650);x.fillText(s,300,650);x.font='24px "Lilita One",sans-serif';x.lineWidth=6;x.strokeText('Meta: '+goal+'%',300,684);x.fillText('Meta: '+goal+'%',300,684);x.globalAlpha=1}
+  cacti.forEach(drawK);if(cur)drawB(cur,1);
+  for(const b of bits){x.globalAlpha=Math.max(0,b.l/.7);disc(b.x,b.y,b.r,'#ffe08a')}x.globalAlpha=1;
+  x.textAlign='center';x.font='30px "Lilita One",sans-serif';x.lineWidth=7;x.lineJoin='round';x.strokeStyle='#4a0820';for(const m of texts){x.globalAlpha=clamp(m.l*2,0,1);x.strokeText(m.s,m.x,m.y);x.fillStyle='#ffe08a';x.fillText(m.s,m.x,m.y)}x.globalAlpha=1;
+  if(kb&&S.state==='play'&&!cur){x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(ptr.x,ptr.y,12,0,TAU);x.stroke()}};
+const fit=()=>{const s=$('stage'),k=Math.max(.3,Math.min((s.clientWidth-16)/W,(s.clientHeight-64)/H)),d=Math.min(2,devicePixelRatio||1);c.style.width=W*k+'px';c.style.height=H*k+'px';c.width=W*k*d;c.height=H*k*d;scale=k*d;draw()};
+const at=e=>{const r=c.getBoundingClientRect();ptr={x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};kb=false};
+c.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();wake();c.focus({preventScroll:true});try{c.setPointerCapture(e.pointerId)}catch(_){}at(e);press()});
+c.addEventListener('pointermove',at);c.addEventListener('pointerup',release);c.addEventListener('pointercancel',release);c.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(e.key==='p'||e.key==='P')return pause();if(document.activeElement!==c)return;if(e.key.startsWith('Arrow')){keys[e.key]=1;kb=true;e.preventDefault()}if(e.key===' '){e.preventDefault();if(!e.repeat){wake();kb=true;press()}}});
+addEventListener('keyup',e=>{keys[e.key]=0;if(e.key===' ')release()});
+addEventListener('blur',()=>{keys={};if(S.state==='play')pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.state==='play')pause()});
+$('go').onclick=()=>{wake();(after||fresh)()};$('pause').onclick=pause;
+$('snd').onclick=()=>{sound=!sound;$('snd').textContent='Sonido: '+(sound?'sí':'no');$('snd').setAttribute('aria-pressed',sound)};
+let last=0;const loop=n=>{const d=Math.min(.033,(n-last)/1000||0);last=n;t+=d;if(S.state==='play'){step(d/2);if(S.state==='play')step(d/2)}
+  if(S.state!=='pause'){for(const b of bits){b.x+=b.vx*d;b.y+=b.vy*d;b.l-=d}bits=bits.filter(b=>b.l>0);for(const m of texts){m.y-=34*d;m.l-=d}texts=texts.filter(m=>m.l>0)}draw();requestAnimationFrame(loop)};
+const start=s=>{if(s&&s.S&&s.S.state!=='ready'){S=s.S;bubs=s.bubs;cacti=s.cacti;if(S.state==='over')over('');else if(S.state==='clear'){S.level++;level()}else{S.state='play';pause()}}
+  else{bubs=[[100,98,96],[282,82,80],[470,110,104],[205,225,66],[352,212,58],[62,252,50]].map(([X,Y,r])=>({x:X,y:Y,r,vx:0,vy:0,w:0}));cacti=[[480,290],[110,365],[330,345]].map(([X,Y],i)=>({x:X,y:Y,r:19,vx:i%2?1:-1,vy:0,a:i}))}
+  hud();const ro=new ResizeObserver(fit);ro.observe($('stage'));document.fonts?.ready.then(draw);requestAnimationFrame(loop)};
+start({});
+}
+</script></body></html>
