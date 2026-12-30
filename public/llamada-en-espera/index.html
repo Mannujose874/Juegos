@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Llamada en Espera</title>
-<meta name="claude:search" content="Juego tycoon de call center con partidas tipo roguelike. Contratas agentes, los subes de nivel, eliges 1 de 3 mejoras con rarezas, abres paquetes con objetos y aguantas turnos de clientes furiosos y jefes. Oficina vista desde arriba en turquesa, coral y amarillo. Parecido a un tower defense o a un survivors con builds.">
+<meta name="claude:search" content="Juego tycoon de call center con partidas tipo roguelike. Contratas agentes, los subes de nivel, eliges 1 de 3 mejoras con rarezas, abres paquetes con objetos y aguantas turnos de clientes furiosos y jefes. También se juega en línea entre dos con un código: gana quien aguante más turnos. Oficina vista desde arriba en turquesa, coral y amarillo. Parecido a un tower defense o a un survivors con builds.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <style>
 /* VOICE juego, ruidoso y con humor
@@ -30,6 +30,7 @@ h1{font-size:32px;margin-right:auto}
 .ctl{display:flex;gap:8px}.ctl button{min-width:44px;padding:8px 12px}
 .hud{display:grid;grid-template-columns:repeat(4,auto) minmax(0,1fr);gap:4px 22px;align-items:center;background:var(--deep);color:#fff;border-radius:14px 14px 0 0;padding:10px 16px}
 .hud span{display:block;font-size:13px;color:#b9dcd6}.hud .n{font-size:22px;white-space:nowrap}
+#rv{display:grid;grid-template-columns:auto minmax(60px,1fr) auto;gap:14px;align-items:center;background:#8d1526;color:#fff;border-radius:12px;padding:8px 14px;margin-bottom:8px}#rv .n{font-size:17px}#rv .bar{background:#0004}#btr small{display:block;font-size:13px;font-weight:600}
 .bar{height:12px;border-radius:6px;background:#0c5054;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--sun)}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}
 #cv{display:block;width:100%;background:#9fd8c4;cursor:pointer;touch-action:manipulation}
@@ -39,6 +40,7 @@ h1{font-size:32px;margin-right:auto}
 <div class="wrap">
 <header><h1>Llamada en Espera</h1><div class="ctl"><button class="q" id="bsnd" aria-label="Sonido">Sonido: sí</button><button class="q" id="bspd" aria-label="Velocidad">1x</button><button id="bpause">Pausa</button></div></header>
 <div class="grid"><main>
+<div id="rv" hidden><b class="n" id="rvt"></b><div class="bar"><i id="rvb"></i></div><button id="btr">Transferir<small></small></button></div>
 <div class="hud">
 <div><span>Turno</span><b class="n" id="hs">1</b></div><div><span>Dinero</span><b class="n" id="hm">$0</b></div>
 <div><span>Satisfacción</span><b class="n" id="hh">100</b></div><div><span>Resueltas</span><b class="n" id="hk">0</b></div>
@@ -79,6 +81,7 @@ aside h2{font-size:22px;margin-bottom:6px}aside p{margin:0 0 10px;color:var(--mu
 @media(max-width:600px){.wrap{padding:8px 16px 20px}h1{font-size:23px;width:100%}.ctl{width:100%}.ctl button{flex:1}.hud{grid-template-columns:repeat(4,auto);gap:4px 8px;padding:8px 10px;justify-content:space-between}.hud .n{font-size:18px}.xp{grid-column:1/-1}.foot{grid-template-columns:1fr 1fr}.cards,.meta{grid-template-columns:minmax(0,1fr)}.cards{gap:18px}.card{display:grid;grid-template-columns:72px minmax(0,1fr);gap:2px 0;padding-bottom:10px}.card .top{grid-column:1/-1}.card img,.card svg{width:50px;height:50px;grid-row:span 2;margin:8px 10px 0}.card h3{font-size:18px;padding:8px 10px 0 0}.card div.d{padding:0 10px 0 0}.box{padding:16px}.box h2{font-size:26px}#modal{padding:10px}}
 </style>
 <div id="modal" role="dialog" aria-modal="true" hidden><div class="box" id="mbox"></div></div>
+<script src="../en-linea/en-linea.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id),cv=$('cv'),cx=cv.getContext('2d'),TAU=Math.PI*2;
@@ -114,7 +117,8 @@ const ORDER=[2,7,3,6,1,8,4,5,0,9];
 /* ---------- guardado ---------- */
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let meta=Object.assign({f:0,best:0,up:{}},load('lle-meta',{}));
-const mu=k=>meta.up[k]||0,metaCost=k=>4+mu(k)*5;
+let ONL=null; // partida en línea: {r:lo que sabemos del rival, usadas, fin}
+const mu=k=>ONL?0:meta.up[k]||0,metaCost=k=>4+mu(k)*5;
 /* ---------- estado ---------- */
 let G,S,fx=[],shots=[],rings=[],mode='menu',speed=1,paused=false,sel=2,tab='desk',uid=1,dirty=true,clock=0,snd=load('lle-snd',true),shake=0,quitArm=false,modalKeys=null;
 function fresh(){return{shift:1,phase:'break',timer:15,money:90+mu('cash')*30,hp:100+mu('hp')*10,xp:0,lv:1,kills:0,pend:0,desks:Array.from({length:10},(_,i)=>({open:ORDER.indexOf(i)<4,a:null})),types:{becario:{lv:1,dmg:0,spd:0,rng:0,proj:0}},man:{},items:{},off:{},boxes:0,rolls:2+mu('roll'),en:[],q:[],sp:0,cd1:0,cd2:0,boost:0,freeze:0,lives:0,won:false,best:0}}
@@ -137,7 +141,7 @@ function spawn(k,t=0,f=1){const e=EN[k],h=ehp()*e.hp*f;G.en.push({id:uid++,k,t,h
 function startShift(){if(G.phase!=='break')return;const n=G.shift,q=[];let c=Math.round(Math.min(70,8+n*2.4)*(1+S.curse));
  while(c-->0){const r=Math.random();q.push(n>=3&&r<.2?'prisa':n>=4&&r<.33?'terco':n>=6&&r<.46?'familia':n>=2&&r<.56?'grupo':'normal');if(q.at(-1)==='grupo')q.push('grupo','grupo')}
  if(n%3===0)q.splice(q.length/2|0,0,'vip');if(n%5===0){q.push('jefe');if(n>=20)q.push('jefe')}
- G.q=q;G.gap=Math.max(.28,1.25-n*.045);G.sp=0;G.phase='wave';say(n%5===0?'¡Turno de jefe!':'Turno '+n);tune([392,523])}
+ if(ONL&&G.extra?.length)q.unshift(...G.extra.splice(0));G.q=q;G.gap=Math.max(.28,1.25-n*.045);G.sp=0;G.phase='wave';say(n%5===0?'¡Turno de jefe!':'Turno '+n);tune([392,523])}
 function say(s,c='#fff'){fx.push({x:M.w/2,y:M.h/2+(M.w>600?-6:0),s,c,t:1.6,z:40,v:8})}
 function pop(x,y,s,c='#fff',z=15){if(fx.length<70)fx.push({x:x+rnd(8,-8),y,s,c,t:.8,z,v:38})}
 function hurt(e,d,crit,src,deep=0){if(e.hp<=0)return;if(Math.random()<crit){d*=S.critd;const[x,y]=at(e.t);pop(x,y-26,fmt(d)+'!','#ffd23f',20)}else if(d>=1&&Math.random()<.5){const[x,y]=at(e.t);pop(x,y-24,fmt(d))}
@@ -164,10 +168,10 @@ function step(dt){clock+=dt;G.cd1=Math.max(0,G.cd1-dt);G.cd2=Math.max(0,G.cd2-dt
   const[ex,ey]=at(e.t),dx=ex-p.x,dy=ey-12-p.y,d=Math.hypot(dx,dy),v=540*dt;if(d<v+10){hurt(e,p.d,p.c,p.a);p.seen.push(e.id);let o;if(--p.n>0){let bd=130;for(const c of G.en)if(c.hp>0&&!p.seen.includes(c.id)){const[a,b]=at(c.t),q=Math.hypot(a-ex,b-ey);if(q<bd){bd=q;o=c}}}if(o)p.id=o.id;else p.l=0}else{p.x+=dx/d*v;p.y+=dy/d*v}}
  shots=shots.filter(p=>p.l>0);G.en=G.en.filter(e=>e.hp>0);
  if(G.hp<=0){if(S.life>G.lives){G.lives++;G.hp=S.maxhp*.6;G.en=G.en.filter(e=>e.k==='jefe');G.en.forEach(e=>e.t*=.4);say('¡Extintor!','#ffd23f')}else return over()}
- if(G.phase==='wave'&&!G.q.length&&!G.en.length){const b=Math.round((14+G.shift*6)*S.money);G.money+=b;say('Turno cerrado: +$'+b,'#fff6c9');G.shift++;G.phase='break';G.timer=10;dirty=true;if(G.shift===21&&!G.won){G.won=true;G.winNow=true}}
+ if(G.phase==='wave'&&!G.q.length&&!G.en.length){const b=Math.round((14+G.shift*6)*S.money);G.money+=b;say('Turno cerrado: +$'+b,'#fff6c9');G.shift++;G.phase='break';G.timer=10;dirty=true;if(G.shift===21&&!G.won&&!ONL){G.won=true;G.winNow=true}}
  if(G.pend>0)levelUp();else if(G.gift>0){G.gift--;openBox(true)}else if(G.winNow){G.winNow=false;win()}
  else if(G.phase==='break'&&G.timer>9.9)keep()}
-const keep=()=>save('lle-run',{...G,en:[],q:[],phase:'break',timer:15});
+const keep=()=>ONL||save('lle-run',{...G,en:[],q:[],phase:'break',timer:15});
 /* ---------- cartas ---------- */
 function rar(min=0){const l=1+S.luck,r=Math.random();const p=[.012*l,.05*l,.13*l,.27*l];let c=0;for(let i=0;i<4;i++){c+=p[i];if(r<c)return Math.max(min,4-i)}return min}
 function offers(){const pool=[],own=Object.keys(G.types),mk=Object.keys(G.man);
@@ -191,9 +195,9 @@ function openBox(free){if(!free){if(G.money<boxCost())return;G.money-=boxCost();
  tune(r>2?[523,784,1047,1568]:[440,660]);show(`<h2>${free?'¡Paquete de regalo!':'Abriste un paquete'}</h2><p>Los objetos se acumulan durante toda la partida.</p><div class="cards">${cardHTML({r,tag:G.items[k]>1?'Llevas '+G.items[k]:'Nuevo',t:it[0],d:it[2],ic:it[5]},0)}</div><div class="acts"><button data-k="ok">Quedármelo</button></div>`,{pick:hide,ok:hide})}
 const metaHTML=()=>`<h3 style="font-size:22px;margin:18px 0 6px">Mejoras permanentes · <span>${meta.f} fichas</span></h3><div class="meta">${Object.keys(META).map(k=>{const m=META[k],x=mu(k)>=m[2];return`<div class="row two"><div><b>${m[0]} <span class="lv" style="background:${RC[Math.min(4,mu(k))]}">${mu(k)}/${m[2]}</span></b><small>${m[1]}</small></div><button data-meta="${k}" ${x||meta.f<metaCost(k)?'disabled':''}>${x?'Máx.':metaCost(k)+' fichas'}</button></div>`}).join('')}</div>`;
 let again=null;
-function menu(){again=menu;const r=load('lle-run',null);show(`<h2>Aguanta 20 turnos sin que cierren la oficina</h2><p>Contrata agentes junto a la alfombra, súbelos de nivel y arma una build absurda. También puedes tocar a los clientes para calmarlos tú mismo.${meta.best?` Tu récord: turno ${meta.best}.`:''}</p><div class="acts" style="margin:0">${r?`<button data-k="cont">Continuar en turno ${r.shift}</button>`:''}<button class="${r?'q':''}" data-k="start">Nueva partida</button></div>${metaHTML()}`,{start:()=>begin(),cont:()=>begin(r)})}
+function menu(){again=menu;const r=load('lle-run',null);show(`<h2>Aguanta 20 turnos sin que cierren la oficina</h2><p>Contrata agentes junto a la alfombra, súbelos de nivel y arma una build absurda. También puedes tocar a los clientes para calmarlos tú mismo.${meta.best?` Tu récord: turno ${meta.best}.`:''}</p><div class="acts" style="margin:0">${r?`<button data-k="cont">Continuar en turno ${r.shift}</button>`:''}<button class="${r?'q':''}" data-k="start">Nueva partida</button><button class="q" data-k="onl">En línea</button></div>${metaHTML()}`,{onl:()=>net.abrir(),start:()=>begin(),cont:()=>begin(r)})}
 function begin(r){G=Object.assign(fresh(),r||{});shots=[];fx=[];rings=[];paused=false;sel=r?sel:2;tab='desk';if(!r)G.desks[2].a={type:'becario',lv:1,cd:0},sel=7;calc();hide();say('Contrata y prepárate')}
-function over(){save('lle-run',null);const f=Math.round(G.shift*1.5+G.lv*.4+(G.won?25:0)),top=G.desks.filter(d=>d.a).map(d=>d.a).sort((a,b)=>(b.k||0)-(a.k||0))[0];meta.f+=f;const rec=G.shift>meta.best;meta.best=Math.max(meta.best,G.shift);save('lle-meta',meta);tune([392,330,262,196]);
+function over(){if(ONL)return onlFin();save('lle-run',null);const f=Math.round(G.shift*1.5+G.lv*.4+(G.won?25:0)),top=G.desks.filter(d=>d.a).map(d=>d.a).sort((a,b)=>(b.k||0)-(a.k||0))[0];meta.f+=f;const rec=G.shift>meta.best;meta.best=Math.max(meta.best,G.shift);save('lle-meta',meta);tune([392,330,262,196]);
  again=()=>show(`<h2>Cerraron la oficina en el turno ${G.shift}</h2><p>${rec?'¡Nuevo récord! ':''}Resolviste ${G.kills} llamadas y llegaste a nivel ${G.lv}.${top?` Empleado estrella: ${T[top.type].n} nivel ${top.lv}, con ${top.k||0} llamadas.`:''} Ganaste ${f} fichas.</p><div class="acts" style="margin:0"><button data-k="start">Otra partida</button></div>${metaHTML()}`,{start:()=>begin()});again()}
 function win(){tune([523,659,784,1047,784,1047]);show(`<h2>¡Sobreviviste los 20 turnos!</h2><p>La oficina es tuya. Puedes seguir en modo infinito hasta que truene; al cerrar recibes 25 fichas extra.</p><div class="acts"><button data-k="ok">Seguir en infinito</button></div>`,{ok:()=>{keep();hide()}})}
 $('mbox').onclick=e=>{const b=e.target.closest('button');if(!b||!modalKeys||b.disabled)return;if(b.dataset.meta){const k=b.dataset.meta;if(meta.f>=metaCost(k)&&mu(k)<META[k][2]){meta.f-=metaCost(k);meta.up[k]=mu(k)+1;save('lle-meta',meta);again()}}else if(b.dataset.pick)modalKeys.pick?.(+b.dataset.pick);else modalKeys[b.dataset.k]?.()};
@@ -218,7 +222,7 @@ function tick(){$('hs').textContent=G.shift;$('hm').textContent='$'+fmt(G.money)
  const s=(id,t)=>{$(id).querySelector('small').textContent=t};$('a1').disabled=G.cd1>0;$('a2').disabled=G.cd2>0;s('a1',G.cd1>0?Math.ceil(G.cd1)+' s':'Doble velocidad 6 s');s('a2',G.cd2>0?Math.ceil(G.cd2)+' s':'Congela 4 s');$('bbox').dataset.cost=boxCost();s('bbox','$'+fmt(boxCost()));$('bnext').disabled=G.phase!=='break';s('bnext',G.phase==='break'?'Empieza en '+Math.ceil(G.timer)+' s':'Quedan '+(G.q.length+G.en.length));
  document.querySelectorAll('[data-cost]').forEach(b=>b.disabled=G.money<+b.dataset.cost)}
 const act1=()=>{if(mode==='play'&&!paused&&G.cd1<=0){G.cd1=32;G.boost=6;say('¡Café para todos!','#ffd23f');tune([660,880])}},act2=()=>{if(mode==='play'&&!paused&&G.cd2<=0){G.cd2=45;G.freeze=4;say('Su llamada es importante...','#fff');tune([523,494,440,494])}};
-const pause=v=>{paused=v;$('bpause').textContent=v?'Seguir':'Pausa'};
+const pause=v=>{if(ONL)v=false;paused=v;$('bpause').textContent=v?'Seguir':'Pausa'};
 $('a1').onclick=act1;$('a2').onclick=act2;$('bbox').onclick=()=>mode==='play'&&openBox();$('bnext').onclick=()=>{if(mode==='play'){pause(false);startShift()}};$('bpause').onclick=()=>pause(!paused);
 $('bspd').onclick=()=>{speed=speed%3+1;$('bspd').textContent=speed+'x'};const sl=()=>$('bsnd').textContent='Sonido: '+(snd?'sí':'no');sl();$('bsnd').onclick=()=>{snd=!snd;save('lle-snd',snd);sl()};
 addEventListener('keydown',e=>{if(mode==='modal'){if('123'.includes(e.key))modalKeys?.pick?.(+e.key-1);return}if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();pause(!paused)}if(e.key==='q')act1();if(e.key==='e')act2()});
@@ -262,9 +266,30 @@ function draw(dt){cx.setTransform(1,0,0,1,0,0);cx.drawImage(bg,0,0);shake=Math.m
  for(const p of shots){rr(cx,p.x-9,p.y-7,18,13,5,'#15302f');rr(cx,p.x-7.500,p.y-5.500,15,10,4,p.col);cx.fillStyle='#15302f';for(let j=-1;j<2;j++)cx.fillRect(p.x+j*4-1,p.y-1.500,2,2)}
  for(const f of fx){f.t-=dt;f.y-=f.v*dt;cx.globalAlpha=Math.max(0,Math.min(1,f.t*3));txt(f.s,f.x,f.y,f.z>30&&M.w<600?30:f.z,f.c,'#15302f')}cx.globalAlpha=1;fx=fx.filter(f=>f.t>0);
  if(paused&&mode==='play')txt('En pausa',M.w/2,M.h/2,44,'#fff','#15302f')}
+/* ---------- en línea: cada quien su oficina, gana quien aguante más turnos ---------- */
+const CADA=25; // llamadas resueltas para ganar una transferencia
+const net=EnLinea({id:'llamada',v:1,color:'#0e5a5e',acento:'#ffd23f',tinta:'#15302f',fuente:'"Lilita One"',
+ intro:'Cada quien su oficina, al mismo tiempo. Gana quien aguante más turnos. Los dos empiezan desde cero, sin mejoras permanentes.',
+ alEmpezar(){ONL={r:{shift:1,hp:100,max:100,kills:0,lv:1},usadas:0};$('rv').hidden=false;$('bpause').hidden=true;begin();say('¡Aguanta más que tu rival!','#ffd23f');onlUI()},
+ alMensaje(d){if(!ONL)return;const n=v=>Number.isFinite(v)?v:0;
+  if(d.t==='e'||d.t==='fin'){ONL.r={shift:n(d.s),hp:n(d.h),max:n(d.m)||1,kills:n(d.k),lv:n(d.l),dead:d.t==='fin'};onlUI();juez()}
+  if(d.t==='tr'&&!ONL.yo){const q=['prisa','prisa','prisa','terco'];if(G.phase==='wave')G.q.unshift(...q);else(G.extra??=[]).push(...q);say('¡Te transfirieron llamadas!','#ffab9c');beep(160,.3,'sawtooth',.05,80)}
+  if(d.t==='gane')onlCierra(false)},
+ alPerder(){onlFuera()},alCerrar(){onlFuera()}});
+function onlFuera(){if(!ONL)return;ONL=null;$('rv').hidden=true;$('bpause').hidden=false;calc();menu()}
+const onlYo=()=>({s:G.shift,h:Math.max(0,Math.ceil(G.hp)),m:S.maxhp,k:G.kills,l:G.lv});
+function onlUI(){if(!ONL)return;const r=ONL.r,t=(Math.floor(G.kills/CADA)-ONL.usadas);$('rvt').textContent=r.dead?'Rival: cerró en el turno '+r.shift:`Rival: turno ${r.shift}, nivel ${r.lv}`;$('rvb').style.width=(r.dead?0:Math.min(100,r.hp/r.max*100))+'%';$('btr').disabled=t<1||r.dead||!!ONL.yo;$('btr').querySelector('small').textContent=t>0?'Tienes '+t:`Faltan ${CADA-G.kills%CADA} resueltas`}
+$('btr').onclick=()=>{if(!ONL||ONL.yo||ONL.r.dead||Math.floor(G.kills/CADA)<=ONL.usadas)return;ONL.usadas++;net.mandar({t:'tr'});say('Llamadas transferidas','#ffd23f');tune([392,330]);onlUI()};
+function onlFin(){if(ONL.yo)return;ONL.yo=onlYo();net.mandar({t:'fin',...ONL.yo});tune([392,330,262,196]);show('<h2>Cerraron tu oficina</h2><p id="onlE"></p>',{});juez()}
+function juez(){const o=ONL;if(!o||o.fin)return;const r=o.r;
+ if(o.yo&&$('onlE'))$('onlE').textContent=`Llegaste al turno ${o.yo.s}. Tu rival va en el turno ${r.shift}: si lo pasa, gana.`;
+ if(o.yo&&r.dead){const d=o.yo.s-r.shift||o.yo.k-r.kills;onlCierra(d>0||d===0&&net.soy===0)}
+ else if(!o.yo&&r.dead&&G.shift>r.shift){net.mandar({t:'gane'});onlCierra(true)}}
+function onlCierra(g){const o=ONL;if(!o||o.fin)return;o.fin=true;const y=o.yo||onlYo();show('<h2>Se acabó el duelo</h2>',{});tune(g?[523,659,784,1047]:[330,262,196]);net.resultado(g?'¡Ganaste!':'Ganó tu rival',`Tú: turno ${y.s} y ${y.k} llamadas. Rival: turno ${o.r.shift} y ${o.r.kills} llamadas.`)}
+setInterval(()=>{if(!ONL||ONL.fin)return;if(!ONL.yo)net.mandar({t:'e',...onlYo()});onlUI();juez()},500);
 /* ---------- arranque ---------- */
 let last=0,ui=0;function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(mode==='play'&&!paused)for(let i=0;i<speed&&mode==='play';i++)step(dt);draw(mode==='play'&&!paused?dt:0);ui+=dt;if(dirty)panel();else if(ui>.15){ui=0;tick()}requestAnimationFrame(loop)}
 G=fresh();[['tecnico',6],['veterana',10],['becario',3],['griton',5]].forEach(([k,l],i)=>{G.types[k]={lv:l,dmg:0,spd:0,rng:0,proj:0};G.desks[ORDER[i]].a={type:k,lv:l,cd:0}});calc();['normal','prisa','terco','grupo','vip','familia','normal','terco'].forEach((k,i)=>spawn(k,.08+i*.1));
-const ro=new ResizeObserver(size);ro.observe(cv);size();menu();document.fonts?.ready.then(makeBg);requestAnimationFrame(loop);
+const ro=new ResizeObserver(size);ro.observe(cv);size();menu();window.LL={get G(){return G},get mode(){return mode},get ONL(){return ONL},net,step,startShift,$};document.fonts?.ready.then(makeBg);requestAnimationFrame(loop);
 }
 </script></body></html>
